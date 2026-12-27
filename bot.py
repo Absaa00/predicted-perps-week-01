@@ -23,6 +23,7 @@ is in strategy.py; this file is only venue plumbing.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -57,7 +58,8 @@ def http_json(url: str, payload: dict | None = None, key: str | None = None) -> 
                 time.sleep(5 * (attempt + 1))
                 continue
             raise RuntimeError(f"HTTP {exc.code} {url}: {body[:300]}") from exc
-        except (urllib.error.URLError, ConnectionError, TimeoutError):
+        except (urllib.error.URLError, ConnectionError, TimeoutError,
+                http.client.HTTPException):
             if attempt == 3:
                 raise
             time.sleep(3 * (attempt + 1))

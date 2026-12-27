@@ -127,7 +127,10 @@ def plan_orders(
         fresh = held_usd == 0.0 or (held_usd * target_usd < 0)
         if not fresh and abs(delta) < REBALANCE_BAND * max(abs(target_usd), 1.0):
             continue
-        slices = ENTRY_SLICES if fresh and target_usd != 0.0 else 1
+        # Slice fresh entries and large top-ups (held under half of target);
+        # small adjustments and exits go in one order to keep fees down.
+        building = target_usd != 0.0 and abs(held_usd) < 0.5 * abs(target_usd)
+        slices = ENTRY_SLICES if (fresh or building) and target_usd != 0.0 else 1
         # A flip first closes the old side in one order, then slices in.
         if held_usd * target_usd < 0:
             orders.append(_order(base, -held_usd, prices[base]))
