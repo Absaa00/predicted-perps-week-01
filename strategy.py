@@ -137,13 +137,18 @@ def plan_orders(
     return orders
 
 
+QTY_DECIMALS = {"BTC": 5, "ETH": 4, "SOL": 2}  # venue qty increments
+
+
 def _order(base: str, notional_usd: float, price: float) -> dict:
-    qty = abs(notional_usd) / price
+    decimals = QTY_DECIMALS[base]
+    step = 10 ** -decimals
+    qty = math.floor(abs(notional_usd) / price / step) * step
     return {
         "symbol": f"{base}-PERP.HYPERLIQUID",
         "asset_class": "crypto",
         "side": "buy" if notional_usd > 0 else "sell",
-        "qty": f"{qty:.6f}",
+        "qty": f"{qty:.{decimals}f}",
         "type": "market",
         "time_in_force": "gtc",
         "_notional_usd": round(notional_usd, 2),
