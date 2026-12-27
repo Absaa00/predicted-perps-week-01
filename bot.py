@@ -45,12 +45,22 @@ def http_json(url: str, payload: dict | None = None, key: str | None = None) -> 
         headers["Authorization"] = f"Bearer {key}"
     req = urllib.request.Request(url, data=data, headers=headers,
                                  method="POST" if data else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode())
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode(errors="replace")
-        raise RuntimeError(f"HTTP {exc.code} {url}: {body[:300]}") from exc
+    # Connection drops happen; retrying is safe because every order carries
+    # an idempotency key (client_order_id) and reads change nothing.
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode(errors="replace")
+            if exc.code in (429, 503) and attempt < 3:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"HTTP {exc.code} {url}: {body[:300]}") from exc
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if attempt == 3:
+                raise
+            time.sleep(3 * (attempt + 1))
 
 
 def hourly_closes(base: str, hours: int = 240) -> list[float]:
@@ -81,7 +91,8 @@ def account(key: str) -> tuple[float, dict[str, float]]:
     acct = http_json(f"{VENUE}/v1/account", key=key)
     equity = float(acct.get("equity") or acct.get("cash") or 0)
     positions = http_json(f"{VENUE}/v1/positions", key=key)
-    rows = positions if isinstance(positions, list) else positions.get("positions", [])
+    rows = positions if isinstance(positions, list) else (
+        positions.get("positions") or positions.get("items") or [])
     held: dict[str, float] = {}
     for row in rows:
         symbol = str(row.get("symbol", ""))
@@ -173,7 +184,8 @@ def main() -> int:
             return 2
         equity, held = account(key)
         orders = http_json(f"{VENUE}/v1/orders?after=0", key=key)
-        rows = orders if isinstance(orders, list) else orders.get("orders", [])
+        rows = orders if isinstance(orders, list) else (
+            orders.get("orders") or orders.get("items") or [])
         print(json.dumps({"equity": equity, "held_notional": held,
                           "orders_seen": len(rows),
                           "recent": rows[-15:]}, indent=2, default=str))
