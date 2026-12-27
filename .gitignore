@@ -1,0 +1,15 @@
+# secrets and local bot state never enter the repo
+.env
+*.key
+*api-key*
+steady-trend-state*.json
+
+# python noise
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# local run output
+output/
+*.log
+.DS_Store
